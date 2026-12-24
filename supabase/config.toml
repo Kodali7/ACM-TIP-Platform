@@ -1,0 +1,4 @@
+project_id = "acm-tip"
+[functions.tip]
+# Validate Google-backed user access tokens in the handler using auth.getUser.
+verify_jwt = false
