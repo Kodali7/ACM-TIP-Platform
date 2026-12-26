@@ -27,7 +27,7 @@ supabase link --project-ref YOUR_REF
 supabase functions deploy tip
 ```
 
-Run `npm run dev` locally. For static hosting, serve the contents of `dist/` from the domain root with WebAssembly enabled. Vite copies the Python runtime during startup and builds.
+Run `pnpm dev` locally. For static hosting, serve the contents of `dist/` from the domain root with WebAssembly enabled. Vite copies the Python runtime during startup and builds.
 
 Sign in with the configured director account first. The program starts empty. Publish a week with at least one pre-work step, a LeetCode problem, and all dates in Dallas time. Invite two Google accounts, promote one to officer, and assign the participant to that officer. Verify an unmatched address requires director approval. Test a Python activity, a private screenshot upload, and officer feedback.
 
