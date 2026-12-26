@@ -31,7 +31,7 @@ import {
   key,
   done,
   stats,
-  screenshot,
+  attachment,
   db,
   remote,
 } from "./data";
@@ -275,7 +275,7 @@ export function Student() {
                 : w.homework > now
                   ? "Opens " + fmt(w.homework) + " CT"
                   : w.problems.length +
-                    " LeetCode problems · Screenshots and explanations"}
+                    " LeetCode problems · Screenshots or PDFs and explanations"}
             </p>
             {complete && (
               <button
@@ -302,6 +302,7 @@ function Lesson() {
     alum = me.role === "Alumni",
     a = w.steps[i];
   const [code, setCode] = useState(p?.code[i] ?? a?.code ?? ""),
+    [feedback, setFeedback] = useState(""),
     [answer, choose] = useState(a?.options?.indexOf(p?.answers[i] || "") ?? -1),
     [busy, wait] = useState(false),
     [hint, hints] = useState(false),
@@ -360,6 +361,7 @@ function Lesson() {
           answer,
           passed: true,
           onResult: setR,
+          onError: quiz ? setFeedback : undefined,
         }))
       ) {
         mark(true);
@@ -418,11 +420,19 @@ function Lesson() {
                 disabled={read || busy}
                 key={j}
                 className={"answer " + (answer === j ? "chosen" : "")}
-                onClick={() => choose(j)}
+                onClick={() => {
+                  setFeedback("");
+                  choose(j);
+                }}
               >
                 {String.fromCharCode(65 + j)}. &nbsp;{x}
               </button>
             ))}
+          {quiz && !read && feedback && (
+            <p role="alert" className="notice">
+              {feedback}
+            </p>
+          )}
           {a.hint && !read && (
             <>
               <button className="link mt" onClick={() => hints(!hint)}>
@@ -433,7 +443,7 @@ function Lesson() {
             </>
           )}
           {read && (
-            <div className="success">
+            <div className="success" role="status">
               <CheckCircle2 />
               {passed ? "Nice work! " : ""}
               {final
@@ -590,6 +600,19 @@ function Submission({ n }: { n: number }) {
       if (f) set(f);
     });
   }, [k]);
+  const picker = useRef<HTMLInputElement>(null);
+  async function upload(files: FileList) {
+    if (busy) return;
+    if (files.length !== 1) return toast("Choose one screenshot or PDF.");
+    wait(true);
+    try {
+      patch({ shot: await attachment(files[0]) });
+    } catch (error: any) {
+      toast(error.message);
+    } finally {
+      wait(false);
+    }
+  }
   function patch(x: Partial<typeof form>) {
     set((v) => {
       const f = { ...v, ...x };
@@ -645,28 +668,45 @@ function Submission({ n }: { n: number }) {
             wait(false);
           }}
         >
-          <label className="drop">
+          <input
+            hidden
+            type="file"
+            ref={picker}
+            accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
+            onChange={(ev) => {
+              const files = ev.currentTarget.files;
+              if (files?.length) upload(files);
+              ev.currentTarget.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="drop"
+            disabled={busy}
+            onClick={() => picker.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              upload(e.dataTransfer.files);
+            }}
+          >
             <Upload />
-            Upload an accepted result
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={async (ev) => {
-                const file = ev.target.files?.[0];
-                if (!file) return;
-                wait(true);
-                try {
-                  patch({ shot: await screenshot(file) });
-                } catch (e: any) {
-                  toast(e.message);
-                } finally {
-                  wait(false);
-                }
-              }}
-            />
-            <small>PNG, JPEG or WebP · Up to 12 MB</small>
-          </label>
-          {form.shot && <Shots src={form.shot} />}
+            {form.shot ? "Replace attachment" : "Upload an accepted result"}
+            <small>PNG, JPEG, WebP or PDF · Up to 12 MB</small>
+          </button>
+          {form.shot && (
+            <>
+              <Shots src={form.shot} />
+              <button
+                type="button"
+                className="link danger fit"
+                disabled={busy}
+                onClick={() => patch({ shot: "" })}
+              >
+                Remove attachment
+              </button>
+            </>
+          )}
           <label>
             Explain your approach
             <textarea
@@ -691,7 +731,16 @@ function Submission({ n }: { n: number }) {
             ))}
           </div>
           <small>Draft saved on this device</small>
-          <button className="primary" disabled={busy || !form.shot}>
+          <button
+            className="primary"
+            disabled={
+              busy ||
+              !form.shot ||
+              !form.why.trim() ||
+              !form.time.trim() ||
+              !form.space.trim()
+            }
+          >
             Submit {e ? "revision" : "homework"}
           </button>
         </form>

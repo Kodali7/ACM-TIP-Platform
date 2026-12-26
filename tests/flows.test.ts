@@ -14,7 +14,7 @@ import {
   done,
 } from "../src/data.ts";
 import { view } from "../supabase/functions/_shared/view.ts";
-test("40 members, 10 per officer and no cross-group reads or writes", () => {
+test("Officers can cover all 40 participants while keeping groups of 10", () => {
   const s = seed();
   assert.equal(
     s.people.filter((p) => p.role === "Participant" && p.status === "Active")
@@ -24,16 +24,40 @@ test("40 members, 10 per officer and no cross-group reads or writes", () => {
   const scoped = view(s, person(s, "o0"));
   assert.equal(
     scoped.people.filter((p) => p.role === "Participant").length,
-    10,
+    40,
   );
-  assert(!scoped.entries.find((e) => e.uid === "p10"));
+  assert.equal(scoped.people.filter((p) => p.group === "o0").length, 10);
+  assert.equal(scoped.people.filter((p) => p.role === "Officer").length, 4);
+  assert(
+    !scoped.people.find((p) => p.status === "Pending" || p.role === "Alumni"),
+  );
+  assert(scoped.progress.some((p) => p.uid === "p10"));
+  const e = latest(scoped, "stack", "p10", 0)!;
+  assert(e.shot);
+  apply(s, "o0", {
+    type: "review",
+    entry: e.id,
+    state: "Approved",
+    note: "Covered",
+  });
+  assert.equal(latest(s, "stack", "p10", 0)?.state, "Approved");
+  apply(s, "o0", {
+    type: "attendance",
+    uid: "p10",
+    w: "stack",
+    mark: "Present",
+  });
+  assert.equal(s.attendance[key("stack", "p10")], "Present");
   assert.throws(() =>
-    apply(s, "o0", {
+    apply(s, "p0", {
       type: "attendance",
       uid: "p10",
       w: "stack",
       mark: "Present",
     }),
+  );
+  assert.throws(() =>
+    apply(s, "o0", { type: "role", uid: "p10", role: "Officer" }),
   );
   apply(s, "o0", {
     type: "attendance",
@@ -119,7 +143,7 @@ test("Required sequential lessons gate homework and retain completed versions", 
   const e = latest(s, w.id, u, 0)!;
   assert(e.late);
   assert.throws(() =>
-    apply(s, "o1", {
+    apply(s, "p1", {
       type: "review",
       entry: e.id,
       state: "Approved",

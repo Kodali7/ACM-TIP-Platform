@@ -1,7 +1,13 @@
 import {
+  maxFileBytes,
+  fileHelp,
+  validateFile,
+} from "../supabase/functions/_shared/attachments.ts";
+import {
   empty,
   uid,
   key,
+  type State,
   type Week,
   type Step,
   type Person,
@@ -173,6 +179,7 @@ export function seed() {
     summary: "Read and update values by index.",
     workshop: now - 6 * day,
     release: now - 9 * day,
+    practice: now - 8 * day,
     homework: now - 7 * day,
     due: now - 3 * day,
     steps: [
@@ -206,6 +213,7 @@ export function seed() {
     summary: "Learn how Python stores values.",
     workshop: now - 13 * day,
     release: now - 16 * day,
+    practice: now - 15 * day,
     homework: now - 14 * day,
     due: now - 10 * day,
     steps: [
@@ -295,6 +303,21 @@ export function seed() {
   }
   return s;
 }
+// Older demos inherited the Stacks practice date. Repair only those seed dates.
+export function repairDemo(s: State) {
+  for (const w of [...s.weeks, ...s.drafts, ...s.progress.map((p) => p.week)]) {
+    const offset = w.id === "intro" ? 14 : w.id === "arrays" ? 7 : 0;
+    if (
+      offset &&
+      w.version === 1 &&
+      w.practice > w.homework &&
+      Math.abs(w.practice - w.release - offset * day) < 60000
+    ) {
+      w.practice = w.release + day;
+    }
+  }
+  return s;
+}
 export function db(k: string, v?: any): Promise<any> {
   return new Promise((resolve, reject) => {
     const o = indexedDB.open("acm-tip-1", 1);
@@ -306,12 +329,23 @@ export function db(k: string, v?: any): Promise<any> {
           v === undefined ? "readonly" : "readwrite",
         ),
         st = tx.objectStore("records"),
-        req = v === undefined ? st.get(k) : st.put(v, k);
-      tx.oncomplete = () => {
-        resolve(req.result);
-        o.result.close();
-      };
+        update = typeof v === "function",
+        req = v === undefined || update ? st.get(k) : st.put(v, k);
+      let result: unknown;
+      // Read, validate and write within one transaction, even across browser tabs.
+      if (update)
+        req.onsuccess = () => {
+          try {
+            result = v(req.result);
+            st.put(result, k);
+          } catch (error) {
+            tx.abort();
+            reject(error);
+          }
+        };
+      tx.oncomplete = () => resolve(update ? result : req.result);
       tx.onabort = () => reject(tx.error);
+      o.result.close();
     };
   });
 }
@@ -331,13 +365,19 @@ export async function remote(a: any) {
   if (data.error && data.passed === undefined) throw Error(data.error);
   return data;
 }
-export async function screenshot(file: File) {
-  if (
-    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-    file.size > 12 * 1024 * 1024
-  )
-    throw Error("Choose a PNG, JPEG or WebP under 12 MB.");
-  const b = await createImageBitmap(file),
+export async function attachment(file: File) {
+  if (file.size > maxFileBytes) throw Error(fileHelp);
+  validateFile(new Uint8Array(await file.arrayBuffer()), file.type);
+  if (file.type === "application/pdf")
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(Error("Could not read the PDF."));
+      reader.readAsDataURL(file);
+    });
+  const b = await createImageBitmap(file).catch(() => {
+      throw Error("Could not read the image. " + fileHelp);
+    }),
     scale = Math.min(1, 1800 / Math.max(b.width, b.height)),
     c = document.createElement("canvas");
   c.width = b.width * scale;
@@ -345,7 +385,7 @@ export async function screenshot(file: File) {
   c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height);
   b.close();
   const img = c.toDataURL("image/webp", 0.84);
-  if (img.length > 2000000)
-    throw Error("Crop your screenshot to the accepted result.");
+  if (!img.startsWith("data:image/webp;"))
+    throw Error("Your browser could not convert this image. Try a PDF.");
   return img;
 }

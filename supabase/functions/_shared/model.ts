@@ -242,8 +242,8 @@ export function canSee(me: Person, p: Person) {
     me.role === "Director" ||
     (me.role === "Officer" &&
       me.status === "Active" &&
-      p.group === me.id &&
-      ["Participant", "Alumni"].includes(p.role))
+      p.status === "Active" &&
+      (p.role === "Participant" || p.role === "Officer"))
   );
 }
 export function apply(s: State, id: string, a: Action, now = Date.now()) {
@@ -259,6 +259,7 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     return p;
   };
   if (a.type === "reminders") {
+    check(me.role === "Participant");
     me.reminders = !!a.value;
     return;
   }
@@ -290,7 +291,10 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
   if (a.type === "decision") {
     check(dir);
     const p = member();
-    check(["Pending", "Invited", "Declined"].includes(p.status));
+    check(
+      ["Pending", "Invited", "Declined"].includes(p.status),
+      "This request has already been resolved.",
+    );
     p.status = a.allow ? "Active" : "Declined";
     p.group = a.group || "";
     return;
@@ -302,7 +306,10 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
         ["Officer", "Participant", "Director", "Alumni"].includes(a.role),
     );
     const p = member();
-    check(p.status === "Active");
+    check(
+      p.status === "Active",
+      "Approve the account before assigning a role.",
+    );
     if (p.role === "Officer" && a.role !== "Officer")
       for (const q of s.people) if (q.group === p.id) q.group = "";
     p.role = a.role;
@@ -315,26 +322,42 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     return;
   }
   if (a.type === "limits") {
-    check(dir && a.good > a.risk && a.risk >= 0 && a.good <= 100);
+    check(dir);
+    check(
+      [a.good, a.risk].every((n) => Number.isInteger(n) && n >= 0 && n <= 100),
+      "Enter whole percentages from 0 to 100.",
+    );
+    check(
+      a.good > a.risk,
+      "The at-risk threshold must be below the on-track threshold.",
+    );
     s.limits = [a.good, a.risk];
     return;
   }
   if (a.type === "attendance") {
+    check(staff);
+    check(wk, "This workshop is no longer available.");
+    const target = member();
     check(
-      staff &&
-        wk &&
-        member().role === "Participant" &&
-        ["Present", "Absent", "Excused", "Unmarked"].includes(a.mark),
+      target.role === "Participant" && target.status === "Active",
+      "Select an active participant.",
+    );
+    check(
+      ["Present", "Absent", "Excused", "Unmarked"].includes(a.mark),
+      "Choose an attendance status.",
     );
     s.attendance[key(wk.id, a.uid)] = a.mark;
     return;
   }
   if (a.type === "draft" || a.type === "publish") {
+    check(staff);
     check(
-      staff &&
-        a.week.term === s.term &&
-        typeof a.week.id === "string" &&
-        /^[a-zA-Z0-9-]+$/.test(a.week.id),
+      a.week.term === s.term,
+      "The semester has changed. Reopen the coursework editor.",
+    );
+    check(
+      typeof a.week.id === "string" && /^[a-zA-Z0-9-]+$/.test(a.week.id),
+      "Invalid week identifier.",
     );
     const v: Week = structuredClone(a.week);
     check(
@@ -346,6 +369,11 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     );
     if (a.type === "publish") {
       check(dir);
+      if (a.publishNow) {
+        // A revision can go live today without moving an earlier workshop's dates.
+        const existing = live(s, now).find((q) => q.id === v.id);
+        v.release = existing && v.practice < now ? existing.release : now;
+      }
       valid(v);
       v.version =
         Math.max(
@@ -368,7 +396,11 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     return;
   }
   if (a.type === "term") {
-    check(dir && a.term.trim() && a.term.trim() !== s.term);
+    check(dir);
+    check(
+      typeof a.term === "string" && a.term.trim() && a.term.trim() !== s.term,
+      "Enter a new semester name different from the current one.",
+    );
     const prev = live(s, now);
     s.term = a.term.trim();
     s.drafts = prev.map((v) => ({
@@ -391,12 +423,24 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
   }
   if (a.type === "review") {
     const e = s.entries.find((q) => q.id === a.entry);
+    check(staff);
     check(
-      staff &&
-        e &&
-        canSee(me, person(s, e.uid)) &&
-        latest(s, e.w, e.uid, e.p) === e &&
-        ["Approved", "Needs revision"].includes(a.state),
+      e && live(s, now).some((w) => w.id === e.w),
+      "This submission is no longer available.",
+    );
+    const owner = person(s, e.uid);
+    check(
+      owner.role === "Participant" &&
+        owner.status === "Active" &&
+        canSee(me, owner),
+    );
+    check(
+      latest(s, e.w, e.uid, e.p) === e,
+      "A newer submission is available. Review the latest version.",
+    );
+    check(
+      ["Approved", "Needs revision"].includes(a.state),
+      "Choose a review decision.",
     );
     check(
       a.state === "Approved" || a.note.trim(),
@@ -445,7 +489,7 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     );
     check(
       a.shot && a.why.trim() && a.time.trim() && a.space.trim(),
-      "Attach a screenshot and complete all fields.",
+      "Attach a screenshot or PDF and complete all fields.",
     );
     check(latest(s, w.id, id, a.p)?.state !== "Approved", "Already approved.");
     s.entries.unshift({

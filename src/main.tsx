@@ -27,6 +27,7 @@ import {
   live,
   person,
   remote,
+  repairDemo,
   seed,
   sign,
   weekFor,
@@ -53,10 +54,12 @@ function App() {
     [drawer, open] = useState(false),
     [modal, show] = useState(""),
     [msg, setMsg] = useState(""),
+    [selection, selectGroup] = useState<{ user: string; value: string }>(),
     [page, setPage] = useState(""),
     [wid, setWid] = useState(""),
     [step, setStep] = useState(0),
     [, tick] = useState(0);
+  const channel = useRef<BroadcastChannel | null>(null);
   const timeout = useRef<any>(0),
     chain = useRef(Promise.resolve());
   function toast(a: string) {
@@ -73,17 +76,16 @@ function App() {
     window.scrollTo(0, 0);
   }
   function login(u: string) {
+    selectGroup(undefined);
     setId(u);
     sessionStorage.tipPerson = u;
     go();
   }
   async function load() {
     if (demo) {
-      let v = await db("data");
-      if (!v) {
-        v = seed();
-        await db("data", v);
-      }
+      const v = await db("data", (state?: State) =>
+        state ? repairDemo(state) : seed(),
+      );
       if (!v.people.some((p: any) => p.id === sessionStorage.tipPerson))
         login("p0");
       setS(v);
@@ -102,17 +104,35 @@ function App() {
     load()
       .catch((e) => err(e.message))
       .finally(() => setReady(true));
+    // Queue refreshes behind this tab's writes so stale loads cannot replace them.
+    const refresh = () => {
+      chain.current = chain.current
+        .then(async () => {
+          if (!demo) return load();
+          const v: State = await db("data");
+          if (!v.people.some((p) => p.id === sessionStorage.tipPerson))
+            login("p0");
+          setS(v);
+        })
+        .catch(() => {});
+    };
+    if (demo && "BroadcastChannel" in window) {
+      channel.current = new BroadcastChannel("tip-demo");
+      channel.current.onmessage = refresh;
+    }
     const timer = setInterval(() => {
       tick(Date.now());
-      if (document.visibilityState === "visible" && !demo)
-        load().catch(() => {});
+      if (document.visibilityState === "visible" && !demo) refresh();
     }, 30000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      channel.current?.close();
+    };
   }, []);
   async function send(a: Action, success?: string) {
     const job = chain.current.then(async () => {
       if (!demo) {
-        const { onResult, ...payload } = a;
+        const { onResult, onError, ...payload } = a;
         const r = await remote(payload);
         if (r.result) onResult?.(r.result);
         if (r.failed) throw Error("Try again. Your step is still open.");
@@ -120,24 +140,19 @@ function App() {
         setS(r.s);
         setId(r.id);
       } else {
-        const v: State = await db("data");
-        if (a.type === "reset") {
-          const data = seed();
-          await db("data", data);
-          setS(data);
-          login("p0");
-          return;
-        }
-        if (a.type === "sign") {
-          const p = sign(v, a.email, a.name);
-          await db("data", v);
-          setS(v);
-          login(p.id);
-          return;
-        }
-        apply(v, id, a);
-        await db("data", v);
-        setS(v);
+        let nextId = "";
+        const state = await db("data", (v: State) => {
+          if (a.type === "reset") {
+            nextId = "p0";
+            return seed();
+          }
+          if (a.type === "sign") nextId = sign(v, a.email, a.name).id;
+          else apply(v, id, a);
+          return v;
+        });
+        setS(state);
+        if (nextId) login(nextId);
+        channel.current?.postMessage("updated");
       }
     });
     chain.current = job.catch(() => {});
@@ -146,7 +161,7 @@ function App() {
       if (success) toast(success);
       return true;
     } catch (e: any) {
-      toast(e.message);
+      (a.onError ?? toast)(e.message);
       return false;
     }
   }
@@ -251,6 +266,10 @@ function App() {
         dir,
         staff,
         people,
+        grp:
+          selection && selection.user === id ? selection.value : dir ? "" : id,
+        group: (value) => selectGroup({ user: id, value }),
+        msg,
         page: current,
         go,
         send,
@@ -437,9 +456,10 @@ function App() {
                 Email homework reminders
               </label>
               <p>
-                {demo
-                  ? "Demo mode saves your preference without sending email."
-                  : "One reminder within 24 hours of a deadline if work remains."}
+                One email 24 hours before the deadline if any problem has never
+                been submitted.
+                {demo &&
+                  " Demo mode saves your preference without sending email."}
               </p>
               {active
                 .filter((v) => v.due > Date.now() && v.homework <= Date.now())

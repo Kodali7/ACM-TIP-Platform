@@ -24,9 +24,20 @@ import {
 } from "./shared";
 import { Builder } from "./builder";
 export function Admin() {
-  const { s, w, active, dir, people, page, me, go, send } = useTip(),
+  const {
+      s,
+      w,
+      active,
+      dir,
+      people: participants,
+      page,
+      me,
+      go,
+      send,
+      grp,
+      group,
+    } = useTip(),
     [query, search] = useState(""),
-    [grp, group] = useState(""),
     [member, edit] = useState<Person>(),
     [invite, show] = useState(false),
     [item, review] = useState(""),
@@ -34,8 +45,10 @@ export function Admin() {
   const officers = s.people.filter(
     (p) => p.role === "Officer" && p.status === "Active",
   );
+  const inGroup = (p: Person) => !grp || grp === p.group;
+  const people = participants.filter(inGroup);
   const match = (p: Person) =>
-    (!grp || grp === p.group) &&
+    inGroup(p) &&
     (p.name + " " + p.email).toLowerCase().includes(query.toLowerCase());
   const rows = people.filter(match),
     requests = s.people.filter((p) => p.status === "Pending");
@@ -55,6 +68,21 @@ export function Admin() {
       ))}
     </>
   );
+  const selector = (
+    <select
+      aria-label="Group"
+      value={grp}
+      onChange={(e) => group(e.target.value)}
+    >
+      <option value="">All groups</option>
+      {officers.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.id === me.id ? "My group · " : ""}
+          {o.name}
+        </option>
+      ))}
+    </select>
+  );
   const tools = (
     <div className="filters">
       <input
@@ -63,20 +91,7 @@ export function Admin() {
         value={query}
         onChange={(e) => search(e.target.value)}
       />
-      {dir && (
-        <select
-          aria-label="Group"
-          value={grp}
-          onChange={(e) => group(e.target.value)}
-        >
-          <option value="">All groups</option>
-          {officers.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-      )}
+      {selector}
     </div>
   );
   if (page === "Coursework") return <Builder />;
@@ -657,7 +672,13 @@ export function Admin() {
   }
   return (
     <>
-      {head("Workshop overview", <WeekSelect />)}
+      {head(
+        "Workshop overview",
+        <div className="row wrap">
+          {selector}
+          <WeekSelect />
+        </div>,
+      )}
       <div className="hero compact">
         <div>
           <span className="eyebrow">

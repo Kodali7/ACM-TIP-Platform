@@ -182,10 +182,9 @@ export function Builder() {
   }
   async function save(publish: boolean, now = false) {
     if (!v) return;
-    const week = { ...v, release: now ? Date.now() - 1000 : v.release };
     if (
       await send(
-        { type: publish ? "publish" : "draft", week },
+        { type: publish ? "publish" : "draft", week: v, publishNow: now },
         publish ? "Release saved" : "Draft saved",
       )
     )
@@ -388,8 +387,8 @@ export function Builder() {
       {tab === "Homework" && (
         <>
           <p>
-            Each problem requires a screenshot, explanation, time complexity and
-            space complexity.
+            Each problem requires a screenshot or PDF, explanation, time
+            complexity and space complexity.
           </p>
           {v.problems.map((a, i) => (
             <div className="card stack" key={i}>

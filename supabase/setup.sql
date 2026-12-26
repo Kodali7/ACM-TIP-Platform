@@ -19,4 +19,5 @@ revoke all on public.tip_state,public.tip_mail,public.tip_runs from public,anon,
 grant all on public.tip_state,public.tip_mail,public.tip_runs to service_role;
 insert into public.tip_state(id,body) values(1,'{"term":"Spring 2027","people":[],"weeks":[],"drafts":[],"entries":[],"progress":[],"attendance":{},"limits":[80,60]}') on conflict do nothing;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('tip-private','tip-private',false,1500000,array['image/webp']) on conflict do nothing;
+values ('tip-private','tip-private',false,12582912,array['image/webp','application/pdf'])
+on conflict (id) do update set public=false, file_size_limit=excluded.file_size_limit, allowed_mime_types=excluded.allowed_mime_types;

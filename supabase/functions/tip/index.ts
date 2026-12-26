@@ -1,18 +1,20 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { Sandbox } from "npm:@e2b/code-interpreter@2.9.1";
 import {
-  apply,
   sign,
   live,
   weekFor,
   progress,
-  latest,
   uid,
   type State,
   type Action,
   type Person,
 } from "../_shared/model.ts";
 import { view } from "../_shared/view.ts";
+
+import { decodeAttachment, maxEncodedBytes } from "../_shared/attachments.ts";
+import { dueReminders } from "../_shared/reminders.ts";
+import { saveChange } from "../_shared/changes.ts";
 
 const env = (k: string) => Deno.env.get(k) || "";
 const api = createClient(
@@ -64,32 +66,17 @@ async function mail(key: string, to: string, subject: string, text: string) {
 async function reminders() {
   const { s } = await state();
   let count = 0;
-  for (const p of s.people.filter(
-    (u) => u.status === "Active" && u.role === "Participant" && u.reminders,
-  )) {
-    for (const v of live(s)) {
-      const w = weekFor(s, v, p.id),
-        left = w.due - Date.now();
-      if (
-        w.homework > Date.now() ||
-        left <= 0 ||
-        left > 86400000 ||
-        !w.problems.some((_, n) => {
-          const e = latest(s, w.id, p.id, n);
-          return !e || e.state === "Needs revision";
-        })
+  for (const { key, email, title } of dueReminders(s)) {
+    if (
+      await mail(
+        key,
+        email,
+        "TIP homework reminder",
+        title +
+          " is due in 24 hours. You still have at least one problem to submit.",
       )
-        continue;
-      if (
-        await mail(
-          "due-" + p.id + "-" + w.id + "-" + w.due,
-          p.email,
-          "TIP homework reminder",
-          w.title + " is due in the next 24 hours. Open TIP for details.",
-        )
-      )
-        count++;
-    }
+    )
+      count++;
   }
   return reply({ count });
 }
@@ -183,17 +170,20 @@ Deno.serve(async (req) => {
       throw Error("Use your verified Gmail or Google Workspace account.");
     const email = user.email.toLowerCase(),
       a: Action = await req.json();
-    if (JSON.stringify(a).length > 2200000) throw Error("Request too large.");
-    const { s, revision } = await state();
+    const limit = a.type === "submit" ? maxEncodedBytes + 64000 : 2200000;
+    if (JSON.stringify(a).length > limit) throw Error("Request too large.");
+    const initial = await state();
+    let s = initial.s;
     const old = s.people.find((p) => p.email === email),
       needsWrite = !old || old.status === "Invited";
-    const me = sign(
-      s,
-      email,
-      user.user_metadata.full_name || email.split("@")[0],
-      email === env("DIRECTOR_EMAIL").trim().toLowerCase(),
-    );
-    const path = me.id + "/" + uid() + ".webp";
+    const identify = (data: State) =>
+      sign(
+        data,
+        email,
+        user.user_metadata.full_name || email.split("@")[0],
+        email === env("DIRECTOR_EMAIL").trim().toLowerCase(),
+      );
+    let me = identify(s);
     let result;
     if (a.type === "run") return reply(await python(s, me, a));
     if (a.type === "pass") {
@@ -205,33 +195,47 @@ Deno.serve(async (req) => {
         a.passed = true;
       }
     }
-    if (a.type !== "load") {
-      if (a.type === "submit") {
-        const img = String(a.shot);
-        if (!/^data:image\/webp;base64,UklGR/.test(img))
-          throw Error("Upload a WebP-compatible screenshot.");
-        a.shot = path;
-        apply(s, me.id, a);
-        const bytes = Uint8Array.from(atob(img.split(",")[1]), (c) =>
-          c.charCodeAt(0),
-        );
-        const { error } = await bucket.upload(path, bytes, {
-          contentType: "image/webp",
-        });
-        if (error) throw Error("Could not upload screenshot.");
-      } else apply(s, me.id, a);
-    }
     let notice = "";
     if (needsWrite || a.type !== "load") {
-      const { data, error } = await api
-        .from("tip_state")
-        .update({ body: s, revision: revision + 1 })
-        .eq("id", 1)
-        .eq("revision", revision)
-        .select("id");
-      if (error || !data?.length) {
-        if (a.type === "submit") await bucket.remove([path]);
-        throw Error("Another change was saved. Refresh and retry.");
+      const file = a.type === "submit" ? decodeAttachment(a.shot) : null;
+      const path = me.id + "/" + uid() + "." + file?.extension;
+      if (file) a.shot = path;
+      let uploaded = false,
+        uncertain = false;
+      try {
+        ({ s, me } = await saveChange(
+          initial,
+          me,
+          a,
+          state,
+          identify,
+          async ({ s, revision }) => {
+            uncertain = true;
+            const { data, error } = await api
+              .from("tip_state")
+              .update({ body: s, revision: revision + 1 })
+              .eq("id", 1)
+              .eq("revision", revision)
+              .select("id");
+            if (error)
+              throw Error(
+                "Could not confirm the save. Refresh before retrying.",
+              );
+            uncertain = false;
+            return !!data?.length;
+          },
+          async () => {
+            if (!file) return;
+            const { error } = await bucket.upload(path, file.bytes, {
+              contentType: file.mime,
+            });
+            if (error) throw Error("Could not upload the attachment.");
+            uploaded = true;
+          },
+        ));
+      } catch (error) {
+        if (uploaded && !uncertain) await bucket.remove([path]);
+        throw error;
       }
       if (a.type === "invite")
         for (const address of a.emails) {

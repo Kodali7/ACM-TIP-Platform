@@ -1,4 +1,10 @@
-import React, { createContext, useContext, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useRef,
+  useLayoutEffect,
+} from "react";
 import {
   Check,
   FileCode2,
@@ -24,6 +30,9 @@ export type Ctx = {
   dir: boolean;
   staff: boolean;
   people: Person[];
+  grp: string;
+  group: (value: string) => void;
+  msg: string;
   page: string;
   go: (p: string, w?: string, i?: number) => void;
   send: (a: Action, msg?: string) => Promise<boolean>;
@@ -94,23 +103,47 @@ export function Modal({
   close: () => void;
   children: React.ReactNode;
 }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { msg } = useTip();
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   return (
-    <div
+    <dialog
+      ref={ref}
       className="shade"
-      onMouseDown={(e) => {
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}
+      onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <section className="modal card" role="dialog" aria-modal="true">
+      <section className="modal card">
         <div className="row spread">
           <h2>{title}</h2>
-          <button className="icon" onClick={close} aria-label="Close">
+          <button
+            type="button"
+            className="icon"
+            onClick={close}
+            aria-label="Close"
+          >
             <X />
           </button>
         </div>
         {children}
+        {msg && (
+          <div className="toast" role="status">
+            {msg}
+          </div>
+        )}
       </section>
-    </div>
+    </dialog>
   );
 }
 export function WeekSelect() {
@@ -192,6 +225,24 @@ export function Steps({ week }: { week: Week }) {
 }
 export function Shots({ src }: { src: string }) {
   const [big, set] = useState(false);
+  if (!src) return <p>Attachment unavailable. Refresh to try again.</p>;
+  if (src.startsWith("data:application/pdf;") || /\.pdf(?:\?|$)/i.test(src))
+    return (
+      <a
+        className="secondary fit"
+        href={
+          src.startsWith("data:")
+            ? src
+            : src + (src.includes("?") ? "&" : "?") + "download=submission.pdf"
+        }
+        download="submission.pdf"
+        rel="noreferrer"
+        target="_blank"
+      >
+        <FileCode2 size={18} />
+        Download submission PDF
+      </a>
+    );
   if (src === "sample")
     return (
       <div className="sample">
@@ -207,9 +258,9 @@ export function Shots({ src }: { src: string }) {
         <img src={src} alt="View submission screenshot" />
       </button>
       {big && (
-        <div className="shade" onClick={() => set(false)}>
+        <Modal title="Submission screenshot" close={() => set(false)}>
           <img className="zoom" src={src} alt="Full screenshot" />
-        </div>
+        </Modal>
       )}
     </>
   );
