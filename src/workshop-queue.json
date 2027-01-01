@@ -1,0 +1,37 @@
+{
+  "title": "Workshop help queue",
+  "summary": "Build a check-in queue for an ACM workshop, then handle duplicate requests and cancellations.",
+  "starter": "def waiting(events):\n    queue = []\n    for event in events:\n        # Update the queue here\n        pass\n    return queue\n",
+  "stages": [
+    {
+      "title": "Serve in order",
+      "instructions": "Each name joins the end of the queue. The event 'next' serves the earliest person waiting. Ignore 'next' on an empty queue. Return the remaining list of names, in order.",
+      "fn": "waiting",
+      "cases": [
+        { "args": [["Ada", "Max", "next"]], "expected": ["Max"] },
+        { "args": [["next", "Ada", "Max"]], "expected": ["Ada", "Max"] }
+      ]
+    },
+    {
+      "title": "Prevent duplicate requests",
+      "instructions": "Ignore a new request if the person is already waiting. Once served, they may join again.",
+      "fn": "waiting",
+      "cases": [
+        { "args": [["Ada", "Max", "Ada"]], "expected": ["Ada", "Max"] },
+        { "args": [["Ada", "Max", "next", "Ada"]], "expected": ["Max", "Ada"] }
+      ]
+    },
+    {
+      "title": "Allow cancellations",
+      "instructions": "An event starting with '-' cancels that person's request, e.g. '-Ada'. Ignore unknown cancellations and preserve everyone else's order.",
+      "fn": "waiting",
+      "cases": [
+        { "args": [["Ada", "Max", "Leo", "-Max"]], "expected": ["Ada", "Leo"] },
+        {
+          "args": [["-Max", "Ada", "-Ada", "Max", "Ada"]],
+          "expected": ["Max", "Ada"]
+        }
+      ]
+    }
+  ]
+}

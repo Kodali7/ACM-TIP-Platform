@@ -1,3 +1,4 @@
+import { parseProject, type LibraryItem } from "./projects.ts";
 export type Role = "Participant" | "Officer" | "Director" | "Alumni";
 export type Person = {
   id: string;
@@ -63,6 +64,7 @@ export type Progress = {
 };
 export type Mark = "Present" | "Absent" | "Excused" | "Unmarked";
 export type State = {
+  projects?: LibraryItem[];
   people: Person[];
   weeks: Week[];
   drafts: Week[];
@@ -258,6 +260,38 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     check(canSee(me, p));
     return p;
   };
+  if (a.type === "projectDraft" || a.type === "projectVisibility") {
+    check(staff && a.term === s.term);
+    const projects = (s.projects ??= []);
+    const item = projects.find((p) => p.id === a.id);
+    if (a.type === "projectVisibility") {
+      check(dir && item && typeof a.published === "boolean");
+      check(
+        JSON.stringify(parseProject(item.project)) ===
+          JSON.stringify(parseProject(a.project)),
+        "The project changed. Refresh and review it again.",
+      );
+      item.published = a.published;
+    } else {
+      const project = parseProject(a.project);
+      if (a.id !== undefined) {
+        check(item && !item.published, "Only drafts can be edited.");
+        check(
+          JSON.stringify(parseProject(item.project)) ===
+            JSON.stringify(parseProject(a.previous)),
+          "Another editor changed this draft. Refresh before editing.",
+        );
+        if (
+          JSON.stringify(parseProject(item.project)) !== JSON.stringify(project)
+        )
+          item.revision = uid();
+        item.project = project;
+      } else {
+        projects.unshift({ id: uid(), published: false, project });
+      }
+    }
+    return;
+  }
   if (a.type === "reminders") {
     check(me.role === "Participant");
     me.reminders = !!a.value;
@@ -403,6 +437,11 @@ export function apply(s: State, id: string, a: Action, now = Date.now()) {
     );
     const prev = live(s, now);
     s.term = a.term.trim();
+    s.projects = s.projects?.map(({ project }) => ({
+      id: uid(),
+      published: false,
+      project,
+    }));
     s.drafts = prev.map((v) => ({
       ...v,
       id: uid(),

@@ -24,3 +24,5 @@ The demo needs no credentials or Python installation. Use **Demo** to switch rol
 | `pnpm build` | Build the site in `dist/` |
 
 See [Supabase setup](supabase/README.md) for Google sign-in, shared data, and email. Read [AGENTS.md](AGENTS.md) before contributing.
+
+For optional Python practice, open **Milestones**. See [MILESTONES.md](MILESTONES.md) to import, create and publish projects.

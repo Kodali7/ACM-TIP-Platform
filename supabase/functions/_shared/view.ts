@@ -18,6 +18,9 @@ export function view(s: State, me: Person, now = Date.now()): State {
     s.people.filter((p) => canSee(me, p)).map((p) => p.id),
   );
   copy.limits = s.limits;
+  copy.projects = (s.projects ?? []).filter(
+    (p) => staff || (!alum && p.published),
+  );
   copy.people = s.people.filter(
     (p) =>
       visible.has(p.id) ||

@@ -19,6 +19,9 @@ function target(s: State, id: string, a: Action) {
     case "load":
     case "invite":
       return null;
+    case "projectDraft":
+    case "projectVisibility":
+      return [s.term, s.projects?.find((p) => p.id === a.id)];
     case "reminders":
       return s.people.find((p) => p.id === id)?.reminders;
     case "attendance":

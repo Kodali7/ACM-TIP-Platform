@@ -1,0 +1,146 @@
+.projectCard h2 {
+  font-size: 1.44rem;
+}
+.projectCard .eyebrow {
+  margin: 0;
+}
+.stageTrail {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.stageTrail span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.stageTrail .active {
+  color: var(--blue);
+  font-weight: 650;
+}
+.stageTrail .passed {
+  color: #137052;
+}
+.caseInput label {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.lab {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+}
+.lab .lessonTop {
+  padding: 14px 3%;
+  flex-wrap: wrap;
+}
+.lab .lessonTop strong {
+  overflow-wrap: anywhere;
+}
+.lab .actions {
+  padding: 12px 3%;
+}
+.labGrid {
+  display: grid;
+  grid-template-columns: minmax(300px, 37%) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.labGrid article {
+  overflow: auto;
+  padding: 30px clamp(18px, 2.5vw, 42px) 40px;
+}
+.labGrid h1 {
+  font-size: 1.72rem;
+  margin: 10px 0 14px;
+  overflow-wrap: anywhere;
+}
+.labText {
+  white-space: pre-wrap;
+}
+.labGrid .code {
+  overflow: auto;
+}
+.labGrid .codeHeader {
+  font-size: 0.9rem;
+}
+.labGrid .cm-editor {
+  min-height: 40vh !important;
+}
+.stageList {
+  display: grid;
+  gap: 3px;
+  margin: 22px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.stageList button {
+  padding: 10px;
+  border-radius: 8px;
+  font-size: 0.89rem;
+  font-weight: 580;
+  overflow-wrap: anywhere;
+}
+.stageList button[aria-current="step"] {
+  background: var(--sky);
+  color: var(--blue);
+}
+.stageList span {
+  width: 18px;
+  text-align: center;
+}
+.stageList button:disabled {
+  color: #687995;
+}
+.labCase {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+.labCase summary {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.labCase svg {
+  display: inline;
+  margin-right: 7px;
+}
+.labCase code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.845rem;
+  margin: 7px 0 0;
+}
+@media (max-width: 800px) {
+  .labGrid {
+    display: block;
+    overflow: auto;
+  }
+  .labGrid .code {
+    overflow: visible;
+  }
+  .lab .actions small {
+    display: none;
+  }
+  .lab .actions button {
+    flex: 1;
+    padding: 9px;
+  }
+  .lab .lessonTop {
+    gap: 6px 10px;
+  }
+  .lab .lessonTop strong {
+    flex: 1;
+    min-width: 100px;
+  }
+  .labGrid .codeHeader {
+    font-size: 0.8rem;
+    padding: 14px;
+  }
+  .labGrid .cm-editor {
+    min-height: 260px !important;
+  }
+}

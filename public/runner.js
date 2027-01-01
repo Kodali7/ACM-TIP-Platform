@@ -3,7 +3,7 @@ const py = loadPyodide({ indexURL: "/python/" });
 py.then(() => postMessage({ ready: true })).catch((e) =>
   postMessage({ error: String(e) }),
 );
-onmessage = async ({ data: { code, tests } }) => {
+onmessage = async ({ data: { code, tests, cases } }) => {
   let out = "",
     passed = 0,
     phase = "code";
@@ -16,6 +16,12 @@ onmessage = async ({ data: { code, tests } }) => {
     p.setStderr({ batched: collect });
     const g = p.toPy({});
     try {
+      if (cases) {
+        const results = JSON.parse(p.runPython(code, { globals: g }));
+        passed = results.filter((r) => r.pass).length;
+        postMessage({ results, out, passed, ok: passed === results.length });
+        return;
+      }
       p.runPython(code, { globals: g });
       phase = "checks";
       for (const test of tests) {

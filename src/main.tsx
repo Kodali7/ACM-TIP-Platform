@@ -18,6 +18,7 @@ import {
   FlaskConical,
   RotateCcw,
   CodeXml,
+  Blocks,
 } from "lucide-react";
 import {
   apply,
@@ -37,6 +38,7 @@ import {
 } from "./data";
 import { Context, Modal, initials } from "./shared";
 import { Student } from "./student";
+import { Projects } from "./projects";
 import { Admin } from "./admin";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
@@ -226,6 +228,7 @@ function App() {
       ? [
           ["Overview", LayoutDashboard],
           ["Coursework", BookOpen],
+          ["Milestones", Blocks],
           ["Attendance", CalendarCheck],
           ["Submissions", FileCheck2],
           ["Tracker", ChartColumn],
@@ -238,6 +241,7 @@ function App() {
           ["This week", LayoutDashboard],
           ["Coursework", BookOpen],
           ["Practice", CodeXml],
+          ["Milestones", Blocks],
           ["Homework", ClipboardList],
           ["Attendance", CalendarCheck],
         ];
@@ -361,7 +365,13 @@ function App() {
               </button>
             </header>
             <div className="content" key={current + wid + id}>
-              {staff ? <Admin /> : <Student />}
+              {current === "Milestones" ? (
+                <Projects />
+              ) : staff ? (
+                <Admin />
+              ) : (
+                <Student />
+              )}
             </div>
           </main>
         </>

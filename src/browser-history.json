@@ -1,0 +1,43 @@
+{
+  "title": "Browser history",
+  "summary": "Repair the Back button, add forward navigation and handle new visits after going back.",
+  "starter": "def navigate(events):\n    back = []\n    current = 'home'\n    for event in events:\n        if event == 'back':\n            current = back.pop(0)\n        else:\n            back.append(current)\n            current = event\n    return current\n",
+  "stages": [
+    {
+      "title": "Fix the Back button",
+      "instructions": "Start on 'home'. Each page name visits that page. A 'back' event should take you to the most recent previous page. Stay put if there is no history. Return the final page name.\n\nThe starter code sometimes jumps to the oldest page or crashes. Find both bugs.",
+      "fn": "navigate",
+      "cases": [
+        { "args": [["mail", "docs", "back"]], "expected": "mail" },
+        { "args": [["back"]], "expected": "home" },
+        { "args": [["mail", "back", "back"]], "expected": "home" }
+      ]
+    },
+    {
+      "title": "Support forward navigation",
+      "instructions": "Add the 'forward' event. It should undo the most recent back operation, if available. Allow multiple steps in either direction. Keep the same function signature.",
+      "fn": "navigate",
+      "cases": [
+        { "args": [["mail", "docs", "back", "forward"]], "expected": "docs" },
+        { "args": [["a", "b", "back", "back", "forward"]], "expected": "a" },
+        { "args": [["forward"]], "expected": "home" }
+      ]
+    },
+    {
+      "title": "Handle a new path",
+      "instructions": "Visiting a new page after going back must clear the entire forward history. Repeated visits to the same page still count as separate history entries. Aim for constant time per navigation on average.",
+      "fn": "navigate",
+      "cases": [
+        {
+          "args": [["mail", "docs", "back", "news", "forward"]],
+          "expected": "news"
+        },
+        {
+          "args": [["a", "b", "back", "back", "c", "forward", "forward"]],
+          "expected": "c"
+        },
+        { "args": [["a", "a", "back"]], "expected": "a" }
+      ]
+    }
+  ]
+}

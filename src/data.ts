@@ -13,6 +13,16 @@ import {
   type Person,
 } from "../supabase/functions/_shared/model.ts";
 export * from "../supabase/functions/_shared/model.ts";
+import historyProject from "./browser-history.json";
+import queueProject from "./workshop-queue.json";
+import { parseProject } from "../supabase/functions/_shared/projects.ts";
+function seedProjects(s: State) {
+  s.projects ??= [historyProject, queueProject].map((project) => ({
+    id: uid(),
+    published: true,
+    project: parseProject(project),
+  }));
+}
 const day = 86400000;
 export function template(term: string, num = 3): Week {
   const now = Date.now();
@@ -148,6 +158,7 @@ export const examples = [
 export function seed() {
   const s = empty("Demo cohort"),
     now = Date.now();
+  seedProjects(s);
   function add(id: string, name: string, role: Person["role"], group = "") {
     s.people.push({
       id,
@@ -305,6 +316,7 @@ export function seed() {
 }
 // Older demos inherited the Stacks practice date. Repair only those seed dates.
 export function repairDemo(s: State) {
+  seedProjects(s);
   for (const w of [...s.weeks, ...s.drafts, ...s.progress.map((p) => p.week)]) {
     const offset = w.id === "intro" ? 14 : w.id === "arrays" ? 7 : 0;
     if (

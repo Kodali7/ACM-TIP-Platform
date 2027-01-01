@@ -1,10 +1,16 @@
+import type { Outcome } from "./milestones";
 export type Result = {
+  results?: Outcome[];
   error?: string;
   passed: number;
   out: string;
   ok?: boolean;
 };
-export function runPython(code: string, tests: string[]): Promise<Result> {
+export function runPython(
+  code: string,
+  tests: string[],
+  cases = false,
+): Promise<Result> {
   return new Promise((resolve) => {
     const worker = new Worker("/runner.js");
     let timer = setTimeout(
@@ -39,7 +45,7 @@ export function runPython(code: string, tests: string[]): Promise<Result> {
             }),
           4000,
         );
-        worker.postMessage({ code, tests });
+        worker.postMessage({ code, tests, cases });
       } else end(data);
     };
   });
